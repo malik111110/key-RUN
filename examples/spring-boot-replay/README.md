@@ -41,3 +41,17 @@ keyrun --json test examples/crm-sync \
 ```
 
 The test runner starts a private network and process namespace and a small filesystem with a read-only adapter and JDK. It supplies no owner home, vault or broker path. Adapter stderr and invalid reports are discarded. A case mismatch, missing dependency or unavailable sandbox returns a failure. `candidate_passed` means the reported identity sets match this replay. Independent verification requires trusted reference inputs and a baseline comparison.
+
+## Verify pinned revisions
+
+An independent maintainer builds both reviewed revisions, selects the approved reference case and runtime, and generates a trusted manifest. Store the manifest with the reviewed artifacts outside the agent’s workspace. Use the same Keyrun executable for generating the reference and verification. The manifest binds the revisions to prepared JAR bytes. The verifier uses those reviewed bytes and does not attest to the separate build process.
+
+```sh
+python3 examples/spring-boot-replay/reference.py examples/crm-sync /path/to/keyrun \
+  "$baseline" /path/to/baseline.jar "$candidate" /path/to/candidate.jar > /trusted/reference.json
+/path/to/keyrun --json verify examples/crm-sync --reference /trusted/reference.json \
+  --baseline /path/to/baseline.jar --candidate /path/to/candidate.jar \
+  --java-home /path/to/prepared-jdk > /trusted/result.json
+```
+
+A verified result requires the baseline to execute and produce the expected failure signature and the candidate to pass the same case. The executable, both JARs, and all four case files must match the trusted reference. This checks the approved sample's reported behavior. The runner assumes a trusted build, adapter protocol implementation, reference manifest, operating system, and runtime. Review candidate source independently before drawing conclusions beyond this case.

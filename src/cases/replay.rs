@@ -3,6 +3,8 @@ use crate::protocol::Reply;
 use anyhow::{Result, bail};
 use std::path::Path;
 
+pub(super) use isolated::execute;
+
 pub async fn run(directory: &Path, adapter: &Path, java_home: &Path) -> Result<Reply> {
     let case = Case::load(directory)?;
     let report = isolated::execute(&case, adapter, java_home).await?;
@@ -23,7 +25,11 @@ mod isolated {
     use super::*;
     use crate::cases::Identity;
 
-    pub(super) async fn execute(_: &Case, _: &Path, _: &Path) -> Result<Vec<Vec<Identity>>> {
+    pub(in crate::cases) async fn execute(
+        _: &Case,
+        _: &Path,
+        _: &Path,
+    ) -> Result<Vec<Vec<Identity>>> {
         bail!("isolated replay requires Linux with Bubblewrap")
     }
 }
@@ -46,7 +52,7 @@ mod isolated {
         identities_after_each_sync: Vec<Vec<Identity>>,
     }
 
-    pub(super) async fn execute(
+    pub(in crate::cases) async fn execute(
         case: &Case,
         adapter: &Path,
         java_home: &Path,

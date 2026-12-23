@@ -1,7 +1,9 @@
 mod demo;
 mod reader;
 mod replay;
+mod verify;
 pub use replay::run as run_replay;
+pub use verify::run as verify_replay;
 
 pub use demo::run_demo;
 
@@ -154,14 +156,29 @@ pub fn inspect(path: &Path) -> Result<Reply> {
     ))
 }
 
+struct CaseFiles {
+    manifest: Vec<u8>,
+    fixtures: Vec<u8>,
+    expect: Vec<u8>,
+    notes: Vec<u8>,
+}
+
+impl CaseFiles {
+    fn read(path: &Path) -> Result<Self> {
+        let directory = reader::directory(path)?;
+        Ok(Self {
+            manifest: reader::read(&directory, "case.json", JSON_LIMIT)?,
+            fixtures: reader::read(&directory, "fixtures.json", JSON_LIMIT)?,
+            expect: reader::read(&directory, "expect.json", JSON_LIMIT)?,
+            notes: reader::read(&directory, "README.md", README_LIMIT)?,
+        })
+    }
+}
+
 impl Case {
     fn load(path: &Path) -> Result<Self> {
-        let directory = reader::directory(path)?;
-        let manifest = reader::read(&directory, "case.json", JSON_LIMIT)?;
-        let fixtures = reader::read(&directory, "fixtures.json", JSON_LIMIT)?;
-        let expect = reader::read(&directory, "expect.json", JSON_LIMIT)?;
-        reader::read(&directory, "README.md", README_LIMIT)?;
-        Self::parse(&manifest, &fixtures, &expect)
+        let files = CaseFiles::read(path)?;
+        Self::parse(&files.manifest, &files.fixtures, &files.expect)
     }
 
     fn parse(manifest: &[u8], fixtures: &[u8], expect: &[u8]) -> Result<Self> {
