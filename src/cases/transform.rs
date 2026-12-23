@@ -20,7 +20,7 @@ pub(crate) enum FailureReport {
     Count { sync: usize, count: usize },
 }
 
-pub(super) fn build(
+pub(crate) fn build(
     name: String,
     phones: &[CapturedPhone],
     failure: FailureReport,

@@ -19,3 +19,7 @@ The reused password-backed store passed synthetic lifecycle, interoperability an
 ## Check contact read access
 
 Run `keyrun add hubspot` in the locked owner's vault and choose `hubspot` as the credential type. Run `keyrun --json check hubspot` from the owner terminal. After checking the master password, Keyrun asks for a known numeric contact ID privately and requires confirmation for a single contact read. The result reports the scoped read outcome. It carries no provider message, contact record, or reference. [HubSpot contact read API](https://developers.hubspot.com/docs/api-reference/2026-03/crm/objects/contacts/get-contact)
+
+## Preview a capture
+
+`keyrun capture hubspot contacts --case crm-sync` prompts privately for up to four known records and the owner’s failure report. Confirm the fixed equality template and the read scope. Keyrun reads `phone` through the installed contacts endpoint, generates aliases and pages in memory, then displays the four transformed files in the controlling terminal. The preview and CLI status are separate. The preview command produces no case directory.

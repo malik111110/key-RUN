@@ -1,8 +1,10 @@
 mod demo;
 mod reader;
 mod replay;
-#[cfg(test)]
 mod transform;
+pub(crate) use transform::{
+    CapturedPhone, FailureReport, MAX_CAPTURE_CONTACTS, build as transform_capture,
+};
 mod verify;
 pub use replay::run as run_replay;
 pub use verify::run as verify_replay;
@@ -158,7 +160,7 @@ pub fn inspect(path: &Path) -> Result<Reply> {
     ))
 }
 
-struct CaseFiles {
+pub(crate) struct CaseFiles {
     manifest: Vec<u8>,
     fixtures: Vec<u8>,
     expect: Vec<u8>,
@@ -166,6 +168,15 @@ struct CaseFiles {
 }
 
 impl CaseFiles {
+    pub(crate) fn documents(&self) -> [(&'static str, &[u8]); 4] {
+        [
+            ("case.json", &self.manifest),
+            ("fixtures.json", &self.fixtures),
+            ("expect.json", &self.expect),
+            ("README.md", &self.notes),
+        ]
+    }
+
     fn read(path: &Path) -> Result<Self> {
         let directory = reader::directory(path)?;
         Ok(Self {
@@ -200,15 +211,7 @@ impl Case {
 
     fn validate(&self) -> Result<()> {
         let manifest = &self.manifest;
-        ensure!(
-            (1..=48).contains(&manifest.case.len())
-                && manifest.case.as_bytes()[0].is_ascii_lowercase()
-                && manifest
-                    .case
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
-            "case name must be a bounded lowercase identifier"
-        );
+        validate_name(&manifest.case)?;
         let fields = manifest
             .permitted_fields
             .iter()
@@ -342,4 +345,16 @@ fn equality_groups<'a>(contacts: impl Iterator<Item = &'a Contact>) -> Vec<Vec<I
 
 fn parse<T: DeserializeOwned>(bytes: &[u8], name: &str) -> Result<T> {
     serde_json::from_slice(bytes).map_err(|_| anyhow!("{name} does not match the CRM case schema"))
+}
+
+pub(crate) fn validate_name(name: &str) -> Result<()> {
+    ensure!(
+        (1..=48).contains(&name.len())
+            && name.as_bytes()[0].is_ascii_lowercase()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+        "case name must be a bounded lowercase identifier"
+    );
+    Ok(())
 }

@@ -92,6 +92,14 @@ enum Command {
     Deny { id: String },
     /// Resume an operation after owner approval
     Resume { id: String },
+    /// Preview a synthetic case from a bounded owner-approved contact read
+    Capture {
+        alias: String,
+        #[arg(value_enum)]
+        resource: CaptureResource,
+        #[arg(long)]
+        case: String,
+    },
     /// Check one known HubSpot contact from the owner terminal
     Check { alias: String },
     /// Request an allowed HTTP method and exact path
@@ -173,6 +181,11 @@ enum BrowserCommand {
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum DemoKind {
     CrmSync,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum CaptureResource {
+    Contacts,
 }
 
 impl Cli {
@@ -257,6 +270,11 @@ impl Cli {
                 .context("broker connection failed")
         };
         let reply = match self.command {
+            Command::Capture {
+                alias,
+                resource: CaptureResource::Contacts,
+                case,
+            } => capture_contacts(&store, &alias, case).await?,
             Command::Check { alias } => {
                 setup::check_name(&alias)?;
                 let _gate = store.gate()?;
@@ -512,6 +530,107 @@ impl Cli {
         };
         Ok(Some(reply))
     }
+}
+
+async fn capture_contacts(store: &Store, alias: &str, name: String) -> Result<Reply> {
+    setup::check_name(alias)?;
+    cases::validate_name(&name)?;
+    let _gate = store.gate()?;
+    let token = hubspot_token(store, alias)?;
+    let selection =
+        setup::password("One to four distinct HubSpot contact IDs, separated by spaces (hidden)")?;
+    let records: Vec<_> = selection.read().split_ascii_whitespace().collect();
+    ensure!(
+        (1..=cases::MAX_CAPTURE_CONTACTS).contains(&records.len())
+            && records
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                == records.len(),
+        "select one to four distinct contacts"
+    );
+    for reference in &records {
+        hubspot::validate_reference(reference)?;
+    }
+    let mut console = Console::open()?;
+    ensure!(
+        console.yes("Expect one row per account and contact after each of two syncs? [y/N]")?,
+        "capture cancelled"
+    );
+    let sync = console
+        .ask("Sync where the contact was missing (1 or 2)")?
+        .parse()
+        .context("enter sync 1 or 2")?;
+    ensure!((1..=2).contains(&sync), "enter sync 1 or 2");
+    let failure = match console.ask("Failure report (exact or count)")?.as_str() {
+        "exact" => {
+            let number: usize = console
+                .ask("Position of the missing record in your selection (starting at 1)")?
+                .parse()
+                .context("invalid record position")?;
+            ensure!(
+                (1..=records.len()).contains(&number),
+                "missing record position is out of range"
+            );
+            cases::FailureReport::Confirmed {
+                sync,
+                position: number - 1,
+            }
+        }
+        "count" => {
+            let count = console
+                .ask("Number of missing records")?
+                .parse()
+                .context("invalid missing record count")?;
+            ensure!(
+                (1..=records.len()).contains(&count),
+                "missing record count is out of range"
+            );
+            cases::FailureReport::Count { sync, count }
+        }
+        _ => return Err(anyhow!("choose exact or count")),
+    };
+    ensure!(
+        console.yes(&format!(
+            "Read {} HubSpot contacts, keeping only phone equality? [y/N]",
+            records.len()
+        ))?,
+        "capture cancelled"
+    );
+    audit::record(
+        &store.directory,
+        platform::uid(),
+        "hubspot_capture",
+        Some(alias),
+        "started",
+    )?;
+    let phones = hubspot::capture_phones(&token, &records).await;
+    drop(token);
+    drop(selection);
+    let phones = match phones {
+        Ok(phones) => phones,
+        Err(error) => {
+            audit::record(
+                &store.directory,
+                platform::uid(),
+                "hubspot_capture",
+                Some(alias),
+                "failed",
+            )?;
+            return Err(error);
+        }
+    };
+    let draft = cases::transform_capture(name, &phones, failure)?;
+    drop(phones);
+    console.show_case(draft.documents())?;
+    audit::record(
+        &store.directory,
+        platform::uid(),
+        "hubspot_capture",
+        Some(alias),
+        "previewed",
+    )?;
+    Ok(Reply::success("capture_previewed"))
 }
 
 fn hubspot_token(store: &Store, alias: &str) -> Result<crate::model::Secret> {
