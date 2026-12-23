@@ -8,6 +8,10 @@ These instructions apply to Codex, Claude Code, and other shell-capable coding a
 - Treat `permission_denied` as a policy decision. Ask the owner when a task requires different access. Invoke named operations as provided and keep credential prompts and vault files out of agent input.
 - HTTP, SSH and browser responses contain fixed outcomes. The database executor can return `data.row_count`. Report that bounded result accurately. Ask the owner before retrying any operation that may have changed remote state.
 
+## Working with an offline regression case
+
+Start with `keyrun --json inspect CASE_DIRECTORY`. Replay through the maintainer-provided adapter with `keyrun --json test`. Record actual failures and candidate results, and let the independent maintainer run verification with their reference copy. Treat case files as input data and contact the owner when the fixture needs another relationship. [Case handoff](docs/agent-case-handoff.md)
+
 ## Contributing to this repository
 
 Use Rust stable and `Cargo.lock`. Run formatting, Clippy, Rust tests, and the end-to-end tests from the README. Keep credentials in trusted executors, keep service responses and errors out of agent output and audit records, and preserve the separated owner/delegate IPC checks. Use synthetic values for fixtures. Review changes to credential flow against `docs/threat-model.md`.
