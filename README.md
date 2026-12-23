@@ -111,6 +111,15 @@ The vault lives in `~/.keyrun` by default. Use `--vault-dir` with a short absolu
 
 To opt into native keychain unlock, use `keyrun lock`, `keyrun keychain enable`, then `keyrun unlock --keychain`. macOS uses Keychain and Linux uses an available Secret Service session. The stored data key can unlock that vault, so use this convenience only in a trusted owner login. `keyrun keychain disable` removes the entry. The master password still authenticates offline edits.
 
+## Try the offline CRM demo
+
+```sh
+keyrun demo crm-sync
+keyrun --json inspect examples/crm-sync
+```
+
+The demo shows how two distinct contacts sharing a phone can expose a CRM importer bug. Both commands run on generated data without a vault or a network connection. `inspect` validates the case and summarizes its declared evidence. [Case format](docs/case-format.md)
+
 ## Develop and test
 
 ```sh
