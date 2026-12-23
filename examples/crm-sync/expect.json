@@ -1,0 +1,12 @@
+{
+  "repeat": 2,
+  "identitiesAfterEachSync": [
+    [{"account": 1, "contact": 101}, {"account": 1, "contact": 102}, {"account": 1, "contact": 103}, {"account": 1, "contact": 104}],
+    [{"account": 1, "contact": 101}, {"account": 1, "contact": 102}, {"account": 1, "contact": 103}, {"account": 1, "contact": 104}]
+  ],
+  "failureSignature": {
+    "kind": "confirmed_missing_identity",
+    "sync": 1,
+    "identity": {"account": 1, "contact": 101}
+  }
+}

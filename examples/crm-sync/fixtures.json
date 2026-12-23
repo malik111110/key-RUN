@@ -1,0 +1,12 @@
+{
+  "pages": [
+    { "contacts": [
+      { "identity": {"account": 1, "contact": 101}, "phone": {"state": "value", "suffix": 1} },
+      { "identity": {"account": 1, "contact": 102}, "phone": {"state": "value", "suffix": 2} }
+    ] },
+    { "contacts": [
+      { "identity": {"account": 1, "contact": 103}, "phone": {"state": "value", "suffix": 1} },
+      { "identity": {"account": 1, "contact": 104}, "phone": {"state": "value", "suffix": 3} }
+    ] }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "pages": [
+    { "contacts": [
+      { "identity": {"account": 1, "contact": 101}, "phone": {"state": "missing"}, "command": "synthetic-command-canary" }
+    ] }
+  ]
+}
