@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Rust stable
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Check formatting, lint, and Rust tests
+        run: |
+          cargo +stable fmt --all -- --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable test --locked --all-targets
+          cargo +stable build --locked
+      - name: Make PostgreSQL tools available on Linux
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v pg_config >/dev/null || ! test -x "$(pg_config --bindir)/initdb"; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql
+          fi
+          pg_config --bindir >> "$GITHUB_PATH"
+      - name: Make PostgreSQL tools available on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew list postgresql@17 >/dev/null 2>&1 || brew install postgresql@17
+          printf '%s/bin\n' "$(brew --prefix postgresql@17)" >> "$GITHUB_PATH"
+      - name: Test CLI and local services on macOS
+        if: runner.os == 'macOS'
+        run: python3 tests/e2e.py target/debug/keyrun --postgres
+      - name: Test CLI, local services, and a separate OS UID on Linux
+        if: runner.os == 'Linux'
+        run: python3 tests/e2e.py target/debug/keyrun --postgres --isolation
+
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Audit the dependency lockfile
+        run: |
+          cargo +stable install cargo-audit --version 0.23.0 --locked
+          cargo audit --deny warnings
