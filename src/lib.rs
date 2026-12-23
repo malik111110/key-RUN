@@ -5,8 +5,10 @@
 )]
 
 mod audit;
+mod executor;
 mod model;
 mod platform;
+mod protocol;
 mod vault;
 
 #[cfg(test)]
