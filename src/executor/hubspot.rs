@@ -228,7 +228,7 @@ mod tests {
             .into_iter()
             .map(|(status, headers, body)| ("12345", "hs_object_id", status, headers, body));
             let captures = [
-                ("12345", "phone", "200 OK", "", r#"{"id":"12345","properties":{"phone":"synthetic-contact-phone","notes":"ignored-provider-free-text"}}"#.into()),
+                ("12345", "phone", "200 OK", "", r#"{"id":"12345","properties":{"phone":"synthetic-contact-phone","notes":"ignored-provider-free-text","firstname":"synthetic-original-name","email":"synthetic-original-email@example.test","unknown":"synthetic-original-unmapped"}}"#.into()),
                 ("12346", "phone", "200 OK", "", r#"{"id":"12346","properties":{"phone":null}}"#.into()),
                 ("12347", "phone", "200 OK", "", r#"{"id":"12347","properties":{"phone":167}}"#.into()),
             ];
@@ -288,6 +288,26 @@ mod tests {
             matches!(&phones[0], CapturedPhone::Value(value) if value.read() == "synthetic-contact-phone")
         );
         assert!(matches!(&phones[1], CapturedPhone::Null));
+        let draft = crate::cases::transform_capture(
+            "crm-test".into(),
+            &phones,
+            crate::cases::FailureReport::Count { sync: 1, count: 1 },
+        )
+        .unwrap();
+        for (_, bytes) in draft.documents() {
+            let output = std::str::from_utf8(bytes).unwrap();
+            for canary in [
+                "12345",
+                "12346",
+                "synthetic-contact-phone",
+                "synthetic-fixture-token",
+                "ignored-provider-free-text",
+                "synthetic-original-",
+            ] {
+                assert!(!output.contains(canary));
+            }
+        }
+
         assert!(
             capture_with_client(&client, &token, &["12347"])
                 .await

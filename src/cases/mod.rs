@@ -1,5 +1,6 @@
 mod demo;
 mod reader;
+pub(crate) mod release;
 mod replay;
 mod transform;
 pub(crate) use transform::{
