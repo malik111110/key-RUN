@@ -1,6 +1,8 @@
 mod demo;
 mod reader;
 mod replay;
+#[cfg(test)]
+mod transform;
 mod verify;
 pub use replay::run as run_replay;
 pub use verify::run as verify_replay;
@@ -21,7 +23,7 @@ const MAX_CONTACTS: usize = 32;
 const MAX_PAGES: usize = 8;
 const MAX_SYNCS: usize = 5;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Manifest {
     version: u16,
@@ -44,7 +46,7 @@ enum Source {
     HubspotContacts { connector_version: u16 },
 }
 
-#[derive(Clone, Copy, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Deserialize, Serialize, Eq, Ord, PartialEq, PartialOrd)]
 #[serde(rename_all = "snake_case")]
 enum Field {
     Account,
@@ -117,7 +119,7 @@ enum Phone {
     Value { suffix: u8 },
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Expectations {
     repeat: usize,

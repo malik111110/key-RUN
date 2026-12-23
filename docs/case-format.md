@@ -33,3 +33,7 @@ keyrun --json inspect examples/crm-sync
 ```
 
 The demo executes four in-memory importer variants. The first discards the required phone relationship and is inconclusive. The second reproduces the missing contact. The third duplicates rows on the second sync and fails differently. The account-and-contact-keyed variant passes both exact identity comparisons. Those outcomes apply to the generated demo. Independently verified application results require the project adapter and restricted runner.
+
+## Capture transformation
+
+The contact transformer uses only ordered phone states from approved records. It assigns case-local contact identifiers and replaces each exact nonempty phone equality group with an alias. Generated pages and synthetic identifiers carry their own provenance. An owner can supply a confirmed missing contact or a weaker missing-count report. The transformer produces only the approved case fields and generated notes. The first capture template handles exact equality, with normalization-sensitive cases outside its evidence scope.
