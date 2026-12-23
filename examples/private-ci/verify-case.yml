@@ -1,0 +1,22 @@
+# Example for a private repository using a pre-provisioned synthetic case.
+name: Verify a reviewed CRM case
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, keyrun-replay]
+    timeout-minutes: 5
+    steps:
+      - name: Verify pinned artifacts and the approved case
+        shell: bash
+        run: |
+          replay_root=/opt/keyrun/reviewed-crm-demo
+          "$replay_root/keyrun" --json verify "$replay_root/case" \
+            --reference "$replay_root/reference.json" \
+            --baseline "$replay_root/baseline.jar" \
+            --candidate "$replay_root/candidate.jar" \
+            --java-home "$replay_root/jdk" > "$RUNNER_TEMP/keyrun-verification.json"
