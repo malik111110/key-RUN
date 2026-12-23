@@ -3,6 +3,7 @@ compile_error!("Keyrun currently supports macOS and Linux");
 
 mod audit;
 mod broker;
+mod cases;
 mod cli;
 mod executor;
 mod model;
@@ -36,6 +37,9 @@ fn main() -> ExitCode {
     let json = cli.json;
     let broker = cli.broker_mode();
     let result = platform::harden_process().and_then(|()| {
+        if let Some(result) = cli.run_offline() {
+            return result.map(|()| None);
+        }
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()

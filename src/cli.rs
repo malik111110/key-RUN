@@ -1,5 +1,5 @@
 use crate::{
-    audit, broker,
+    audit, broker, cases,
     model::{Delegate, Method, Operation, SessionPolicy, Vault},
     platform,
     protocol::{self, Reply, Request},
@@ -117,6 +117,11 @@ enum Command {
     },
     /// Run a configured named operation
     Run { name: String },
+    /// Compare importer behavior using the bundled synthetic CRM case
+    Demo {
+        #[arg(value_enum)]
+        scenario: DemoKind,
+    },
     /// Print shell completions
     Completions { shell: clap_complete::Shell },
     #[command(name = "__broker", hide = true)]
@@ -140,7 +145,21 @@ enum BrowserCommand {
     Login { alias: String },
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum DemoKind {
+    CrmSync,
+}
+
 impl Cli {
+    pub fn run_offline(&self) -> Option<Result<()>> {
+        match &self.command {
+            Command::Demo {
+                scenario: DemoKind::CrmSync,
+            } => Some(cases::run_demo(self.json)),
+            _ => None,
+        }
+    }
+
     pub fn broker_mode(&self) -> bool {
         matches!(self.command, Command::Broker)
     }
@@ -192,7 +211,9 @@ impl Cli {
                 broker::serve(store).await?;
                 return Ok(None);
             }
-            Command::Completions { .. } => unreachable!(),
+            Command::Completions { .. } | Command::Demo { .. } => {
+                unreachable!()
+            }
             Command::Init => {
                 ensure!(!store.file().try_exists()?, "vault already exists");
                 let password = setup::password("New master password")?;
