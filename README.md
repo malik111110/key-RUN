@@ -120,6 +120,8 @@ keyrun --json inspect examples/crm-sync
 
 The demo shows how two distinct contacts sharing a phone can expose a CRM importer bug. Both commands run on generated data without a vault or a network connection. `inspect` validates the case and summarizes its declared evidence. [Case format](docs/case-format.md)
 
+The [public regression benchmark](benchmarks/oss/README.md) replays historical open-source bugs against pinned upstream revisions.
+
 ## Develop and test
 
 ```sh
