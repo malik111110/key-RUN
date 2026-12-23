@@ -1,6 +1,7 @@
 use crate::{
     audit, broker, cases,
-    model::{Delegate, Method, Operation, SessionPolicy, Vault},
+    executor::hubspot,
+    model::{Delegate, Method, Operation, Provider, SessionPolicy, Vault},
     platform,
     protocol::{self, Reply, Request},
     setup::{self, Console},
@@ -91,6 +92,8 @@ enum Command {
     Deny { id: String },
     /// Resume an operation after owner approval
     Resume { id: String },
+    /// Check one known HubSpot contact from the owner terminal
+    Check { alias: String },
     /// Request an allowed HTTP method and exact path
     Request {
         alias: String,
@@ -254,6 +257,33 @@ impl Cli {
                 .context("broker connection failed")
         };
         let reply = match self.command {
+            Command::Check { alias } => {
+                setup::check_name(&alias)?;
+                let _gate = store.gate()?;
+                let token = hubspot_token(&store, &alias)?;
+                let reference = setup::password("Known HubSpot contact ID (hidden)")?;
+                hubspot::validate_reference(reference.read())?;
+                ensure!(
+                    Console::open()?.yes("Allow one read of this HubSpot contact? [y/N]")?,
+                    "contact read cancelled"
+                );
+                audit::record(
+                    &store.directory,
+                    platform::uid(),
+                    "hubspot_check",
+                    Some(&alias),
+                    "started",
+                )?;
+                let result = hubspot::check(&token, reference.read()).await;
+                audit::record(
+                    &store.directory,
+                    platform::uid(),
+                    "hubspot_check",
+                    Some(&alias),
+                    if result.ok { "completed" } else { "failed" },
+                )?;
+                result
+            }
             Command::Broker => {
                 broker::serve(store).await?;
                 return Ok(None);
@@ -482,6 +512,18 @@ impl Cli {
         };
         Ok(Some(reply))
     }
+}
+
+fn hubspot_token(store: &Store, alias: &str) -> Result<crate::model::Secret> {
+    let (_, _, mut vault) = read_admin(store)?;
+    let credential = vault
+        .credentials
+        .remove(alias)
+        .context("unknown credential alias")?;
+    let Provider::Hubspot { token } = credential.provider else {
+        return Err(anyhow!("choose a dedicated HubSpot contacts credential"));
+    };
+    Ok(token)
 }
 
 fn read_admin(store: &Store) -> Result<(crate::vault::Envelope, DataKey, Vault)> {

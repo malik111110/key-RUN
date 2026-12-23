@@ -73,7 +73,7 @@ impl Console {
         }
     }
 
-    fn yes(&mut self, label: &str) -> Result<bool> {
+    pub fn yes(&mut self, label: &str) -> Result<bool> {
         Ok(self
             .choice(label, &["", "n", "N", "y", "Y"])?
             .eq_ignore_ascii_case("y"))
@@ -243,9 +243,17 @@ impl Console {
 
     pub fn credential(&mut self) -> Result<Credential> {
         let kind = self.choice(
-            "Credential type (http, ssh, db, browser)",
-            &["http", "ssh", "db", "browser"],
+            "Credential type (http, ssh, db, browser, hubspot)",
+            &["http", "ssh", "db", "browser", "hubspot"],
         )?;
+        if kind == "hubspot" {
+            return Ok(Credential {
+                approval: true,
+                provider: Provider::Hubspot {
+                    token: http_token("HubSpot contacts token")?,
+                },
+            });
+        }
         let approval = self.yes("Require owner approval for every operation? [y/N]")?;
         let provider = match kind.as_str() {
             "http" => Provider::Http {
@@ -328,6 +336,10 @@ impl Console {
     }
 
     pub fn update_policy(&mut self, credential: &mut Credential) -> Result<()> {
+        ensure!(
+            !matches!(credential.provider, Provider::Hubspot { .. }),
+            "owner-only HubSpot policy is fixed"
+        );
         credential.approval = self.yes("Require owner approval for every operation? [y/N]")?;
         match &mut credential.provider {
             Provider::Http { routes, .. } => *routes = self.routes()?,
@@ -337,13 +349,14 @@ impl Console {
             Provider::Db { actions, .. } => {
                 *actions = self.actions("Fixed PostgreSQL statement (read-only, no credentials)")?
             }
-            Provider::Browser { .. } => {}
+            Provider::Browser { .. } | Provider::Hubspot { .. } => {}
         }
         Ok(())
     }
 
     pub fn rotate(&mut self, provider: &mut Provider) -> Result<()> {
         match provider {
+            Provider::Hubspot { token } => *token = http_token("New HubSpot contacts token")?,
             Provider::Http { auth, .. } => match auth {
                 HttpAuth::Bearer { token } => *token = http_token("New bearer token")?,
                 HttpAuth::ApiKey { token, .. } => *token = http_token("New API key")?,
@@ -407,6 +420,9 @@ impl Console {
                 }
             }
             Provider::Browser { .. } => Operation::Browser { alias },
+            Provider::Hubspot { .. } => {
+                anyhow::bail!("owner-only HubSpot credentials are unavailable for shortcuts")
+            }
         };
         Ok(operation)
     }

@@ -1,4 +1,5 @@
 mod database;
+pub mod hubspot;
 mod ssh;
 mod web;
 

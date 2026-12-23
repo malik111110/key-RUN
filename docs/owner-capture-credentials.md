@@ -15,3 +15,7 @@ An unavailable, locked, damaged, or unsafe vault produces a bounded local error.
 ## Evidence
 
 The reused password-backed store passed synthetic lifecycle, interoperability and permission tests on macOS and Linux. A local ARM64 Linux run also confirmed successful operations under a distinct agent UID and denial of the private owner socket. These checks cover the existing vault and broker. The dedicated connector has its own fixture gate before use with an authorized account.
+
+## Check contact read access
+
+Run `keyrun add hubspot` in the locked owner's vault and choose `hubspot` as the credential type. Run `keyrun --json check hubspot` from the owner terminal. After checking the master password, Keyrun asks for a known numeric contact ID privately and requires confirmation for a single contact read. The result reports the scoped read outcome. It carries no provider message, contact record, or reference. [HubSpot contact read API](https://developers.hubspot.com/docs/api-reference/2026-03/crm/objects/contacts/get-contact)
