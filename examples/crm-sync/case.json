@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "case": "crm-sync",
+  "source": { "kind": "synthetic" },
+  "permittedFields": ["account", "contact", "phone"],
+  "required": {
+    "distinctIdentities": 4,
+    "phoneEqualityGroups": [[{"account": 1, "contact": 101}, {"account": 1, "contact": 103}]]
+  },
+  "provenance": {
+    "identities": "generated",
+    "phoneEquality": "generated",
+    "pageBoundaries": "generated",
+    "failureSignature": "generated"
+  }
+}
