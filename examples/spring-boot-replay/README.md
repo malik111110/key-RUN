@@ -29,3 +29,15 @@ python3 tests/spring_boot_replay.py \
 The protocol is JSON over standard input and output. The input has the approved `fixtures.json` pages and a `repeat` count from `expect.json`. The adapter applies those pages in order on every sync. Its output has one ordered `identitiesAfterEachSync` array, with one list of stored `{account, contact}` objects per sync. The test compares exact identity lists, including duplicates. A startup or build failure fails the comparison.
 
 The example uses local dependencies prepared ahead of time. The standalone comparison exercises the sample importer. An enforced offline runner and independent verification are subsequent tasks.
+
+## Enforce offline execution on Linux
+
+Install Bubblewrap and use a Linux host with unprivileged user namespaces and a merged `/usr`. Prepare a standalone Java runtime directory with `bin/java`, and build the adapter in a trusted environment first. The operator selects these paths. The case supplies only input data. [Bubblewrap documentation](https://github.com/containers/bubblewrap#sandboxing)
+
+```sh
+keyrun --json test examples/crm-sync \
+  --adapter examples/spring-boot-replay/target/crm-replay-1.0.0.jar \
+  --java-home /path/to/prepared-jdk
+```
+
+The test runner starts a private network and process namespace and a small filesystem with a read-only adapter and JDK. It supplies no owner home, vault or broker path. Adapter stderr and invalid reports are discarded. A case mismatch, missing dependency or unavailable sandbox returns a failure. `candidate_passed` means the reported identity sets match this replay. Independent verification requires trusted reference inputs and a baseline comparison.

@@ -133,7 +133,7 @@ fn evaluate(name: &'static str, importer: Importer, contacts: &[Contact], case: 
     }
 }
 
-fn classify(expect: &Expectations, actual: &[Vec<Identity>]) -> &'static str {
+pub(super) fn classify(expect: &Expectations, actual: &[Vec<Identity>]) -> &'static str {
     let expected = expect
         .identities_after_each_sync
         .iter()
