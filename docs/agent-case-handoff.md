@@ -26,3 +26,11 @@ Run `keyrun --json inspect path/to/case` to see the version, required relationsh
 Use a trusted Linux runner with Bubblewrap and a standalone Java runtime. Build the adapter for both reviewed revisions and create the reference in the trusted environment. Give the agent a working copy while the verifier retains its protected copy. The verifier launches the two prepared artifacts in isolated namespaces. Record the fixture, revisions, adapter digests, result and runner platform separately from the case. [Reference and verifier commands](../examples/spring-boot-replay/README.md)
 
 The repository includes a [manual private CI example](../examples/private-ci/verify-case.yml) for the generated CRM case. It expects a dedicated trusted runner with the reference and prepared artifacts already provisioned. Public workflows and repository artifacts require their own disclosure decision.
+
+## Run a timed handoff
+
+1. The maintainer prepares the Linux runner, adapters and protected reference. Give the participant a reviewed case copy and the path to the baseline adapter. The participant uses their own workspace and OS account. Keep run reports outside the case directory.
+2. Record one-time setup separately. Start the reproduction timer when the participant receives the incident and reviewed files. Have the participant run `keyrun --json inspect` on the case and then `keyrun --json test` against the baseline. Stop the timer when the adapter reports `expected_failure` for the intended regression. Record an unsupported case or setup failure with its stage and reason.
+3. After timing, the maintainer runs `keyrun --json verify` with the protected reference and the two prepared artifacts. Record the baseline and candidate outcomes, the runner platform and any help the participant needed. The [pilot protocol](crm-pilot-protocol.md) tracks a developer's later voluntary reuse separately.
+
+The native runner accepts the [CRM case format](case-format.md). Record other case formats as unsupported in the pilot even if a project-specific test successfully replays them. Reserve the participant fields for observations from a second developer.
