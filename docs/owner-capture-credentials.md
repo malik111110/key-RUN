@@ -22,4 +22,11 @@ Run `keyrun add hubspot` in the locked owner's vault and choose `hubspot` as the
 
 ## Preview a capture
 
-`keyrun capture hubspot contacts --case crm-sync` prompts privately for up to four known records and the owner’s failure report. Confirm the fixed equality template and the read scope. Keyrun reads `phone` through the installed contacts endpoint, generates aliases and pages in memory, then displays the four transformed files in the controlling terminal. The preview and CLI status are separate. The preview command produces no case directory.
+`keyrun capture hubspot contacts --case crm-sync` prompts privately for up to four known records and the owner’s failure report. Confirm the fixed equality template and the read scope. Keyrun reads `phone` through the installed contacts endpoint, generates aliases and pages in memory, then displays the four transformed files in the controlling terminal. The preview and CLI status are separate. For a preview alone, omit the output path. To prepare a release, create a private parent directory and pass a new absolute destination. After preview, the owner confirms release separately.
+
+```sh
+install -d -m 700 "$HOME/keyrun-cases"
+keyrun capture hubspot contacts --case crm-sync --output "$HOME/keyrun-cases/crm-sync"
+```
+
+Only the four reviewed files are written. Keyrun stages a private directory and publishes it atomically without replacing an existing entry. A release is a local data handoff. Copying or publishing the approved case is a separate owner decision.

@@ -99,6 +99,8 @@ enum Command {
         resource: CaptureResource,
         #[arg(long)]
         case: String,
+        #[arg(long)]
+        output: Option<PathBuf>,
     },
     /// Check one known HubSpot contact from the owner terminal
     Check { alias: String },
@@ -274,7 +276,8 @@ impl Cli {
                 alias,
                 resource: CaptureResource::Contacts,
                 case,
-            } => capture_contacts(&store, &alias, case).await?,
+                output,
+            } => capture_contacts(&store, &alias, case, output.as_deref()).await?,
             Command::Check { alias } => {
                 setup::check_name(&alias)?;
                 let _gate = store.gate()?;
@@ -532,9 +535,17 @@ impl Cli {
     }
 }
 
-async fn capture_contacts(store: &Store, alias: &str, name: String) -> Result<Reply> {
+async fn capture_contacts(
+    store: &Store,
+    alias: &str,
+    name: String,
+    output: Option<&std::path::Path>,
+) -> Result<Reply> {
     setup::check_name(alias)?;
     cases::validate_name(&name)?;
+    if let Some(destination) = output {
+        cases::release::validate_destination(destination)?;
+    }
     let _gate = store.gate()?;
     let token = hubspot_token(store, alias)?;
     let selection =
@@ -630,7 +641,36 @@ async fn capture_contacts(store: &Store, alias: &str, name: String) -> Result<Re
         Some(alias),
         "previewed",
     )?;
-    Ok(Reply::success("capture_previewed"))
+    let Some(destination) = output else {
+        return Ok(Reply::success("capture_previewed"));
+    };
+    if !console.yes("Release these exact files to the selected directory? [y/N]")? {
+        audit::record(
+            &store.directory,
+            platform::uid(),
+            "hubspot_capture",
+            Some(alias),
+            "cancelled",
+        )?;
+        return Ok(Reply::success("release_cancelled"));
+    }
+    audit::record(
+        &store.directory,
+        platform::uid(),
+        "hubspot_capture",
+        Some(alias),
+        "release_approved",
+    )?;
+    cases::release::write(&draft, destination)?;
+    audit::record(
+        &store.directory,
+        platform::uid(),
+        "hubspot_capture",
+        Some(alias),
+        "released",
+    )
+    .context("case released, but the completion audit record could not be written")?;
+    Ok(Reply::success("case_released"))
 }
 
 fn hubspot_token(store: &Store, alias: &str) -> Result<crate::model::Secret> {
