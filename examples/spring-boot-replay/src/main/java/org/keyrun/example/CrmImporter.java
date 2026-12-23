@@ -22,12 +22,12 @@ class CrmImporter {
             var id = contact.identity();
             String phone = contact.phone().value();
             database.update("MERGE INTO contacts (sync_key, account_id, contact_id, phone) KEY (sync_key) VALUES (?, ?, ?, ?)",
-                    identityKey(id, phone), id.account(), id.contact(), phone);
+                    identityKey(id), id.account(), id.contact(), phone);
         }
     }
 
-    private String identityKey(ReplayApplication.Identity id, String phone) {
-        return phone == null || phone.isEmpty() ? id.account() + ":" + id.contact() : phone;
+    private String identityKey(ReplayApplication.Identity id) {
+        return id.account() + ":" + id.contact();
     }
 
     List<ReplayApplication.Identity> storedIdentities() {

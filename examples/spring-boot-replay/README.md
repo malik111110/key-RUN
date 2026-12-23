@@ -1,0 +1,31 @@
+# Replay the CRM case against Spring Boot
+
+This standalone example runs a Spring-managed importer against a disposable H2 store. The project test adapter has no dependency on Keyrun. Each invocation starts with an empty store and retains it between syncs. Both sample revisions consume the same generated case and use the same adapter.
+
+## Prepare the two artifacts
+
+Use Java 17 or newer and Maven. Run the online preparation once from the Keyrun repository root. Use the Git commit under review as the candidate. [Spring Boot requirements](https://docs.spring.io/spring-boot/4.0/system-requirements.html)
+
+```sh
+baseline=$(cat examples/spring-boot-replay/baseline-revision.txt)
+candidate=$(git rev-parse HEAD)
+replay_dir=$(mktemp -d)
+mkdir "$replay_dir/baseline" "$replay_dir/candidate"
+for revision in baseline candidate; do
+  if [ "$revision" = baseline ]; then commit=$baseline; else commit=$candidate; fi
+  git archive "$commit" examples/spring-boot-replay | tar -x -C "$replay_dir/$revision"
+  mvn -B -f "$replay_dir/$revision/examples/spring-boot-replay/pom.xml" package
+done
+```
+
+## Run with the prepared artifacts
+
+```sh
+python3 tests/spring_boot_replay.py \
+  "$replay_dir/baseline/examples/spring-boot-replay/target/crm-replay-1.0.0.jar" \
+  "$replay_dir/candidate/examples/spring-boot-replay/target/crm-replay-1.0.0.jar"
+```
+
+The protocol is JSON over standard input and output. The input has the approved `fixtures.json` pages and a `repeat` count from `expect.json`. The adapter applies those pages in order on every sync. Its output has one ordered `identitiesAfterEachSync` array, with one list of stored `{account, contact}` objects per sync. The test compares exact identity lists, including duplicates. A startup or build failure fails the comparison.
+
+The example uses local dependencies prepared ahead of time. The standalone comparison exercises the sample importer. An enforced offline runner and independent verification are subsequent tasks.
