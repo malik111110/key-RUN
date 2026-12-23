@@ -1,9 +1,11 @@
 use crate::{
     audit,
     model::{self, Credential, HttpAuth, Method, Operation, Provider, Route, Secret, Vault},
+    protocol::{self, Request},
     vault::Store,
 };
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use tokio::io::AsyncWriteExt;
 
 const PASSWORD: &str = "test vault master phrase";
 const TOKEN: &str = "synthetic-token-for-tests-437";
@@ -189,6 +191,42 @@ fn audit_contains_only_configured_metadata() {
             .mode()
             & 0o777,
         0o600
+    );
+}
+
+#[tokio::test]
+async fn frame_rejects_oversize_unknown_fields_and_truncation() {
+    let (mut writer, mut reader) = tokio::io::duplex(128);
+    writer
+        .write_u32((protocol::MAX_REQUEST + 1) as u32)
+        .await
+        .unwrap();
+    assert!(
+        protocol::read::<Request>(&mut reader, protocol::MAX_REQUEST)
+            .await
+            .is_err()
+    );
+    let (mut writer, mut reader) = tokio::io::duplex(128);
+    protocol::write(
+        &mut writer,
+        &serde_json::json!({"type":"status", "secret":"discard"}),
+        128,
+    )
+    .await
+    .unwrap();
+    assert!(
+        protocol::read::<Request>(&mut reader, protocol::MAX_REQUEST)
+            .await
+            .is_err()
+    );
+    let (mut writer, mut reader) = tokio::io::duplex(128);
+    writer.write_u32(12).await.unwrap();
+    writer.write_all(b"{}").await.unwrap();
+    drop(writer);
+    assert!(
+        protocol::read::<Request>(&mut reader, protocol::MAX_REQUEST)
+            .await
+            .is_err()
     );
 }
 
