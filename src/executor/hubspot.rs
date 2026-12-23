@@ -1,4 +1,8 @@
-use crate::{model::Secret, protocol::Reply};
+use crate::{
+    cases::{CapturedPhone, MAX_CAPTURE_CONTACTS},
+    model::Secret,
+    protocol::Reply,
+};
 use anyhow::{Result, ensure};
 use reqwest::{StatusCode, Url};
 use serde::Deserialize;
@@ -40,22 +44,7 @@ async fn check_with_client(
     token: &Secret,
     reference: &str,
 ) -> Result<&'static str> {
-    validate_reference(reference)?;
-    let mut url = Url::parse(ORIGIN)?;
-    url.path_segments_mut()
-        .expect("fixed HTTPS origin")
-        .extend(["crm", "objects", "2026-03", "contacts", reference]);
-    url.query_pairs_mut()
-        .append_pair("properties", "hs_object_id");
-    let mut response = client
-        .get(url)
-        .timeout(Duration::from_secs(10))
-        .header(
-            reqwest::header::AUTHORIZATION,
-            super::web::bearer_value(token)?,
-        )
-        .send()
-        .await?;
+    let response = contact(client, token, reference, "hs_object_id").await?;
     match response.status() {
         StatusCode::UNAUTHORIZED => return Ok("contacts_authentication_failed"),
         StatusCode::FORBIDDEN => return Ok("contacts_permission_denied"),
@@ -64,19 +53,129 @@ async fn check_with_client(
         StatusCode::OK => {}
         _ => return Ok("contacts_check_inconclusive"),
     }
-    let mut body = Zeroizing::new(Vec::new());
-    while let Some(chunk) = response.chunk().await? {
-        if body.len() + chunk.len() > MAX_BODY {
-            return Ok("contacts_check_inconclusive");
-        }
-        body.extend_from_slice(&chunk);
-    }
+    let Ok(body) = bounded_body(response).await else {
+        return Ok("contacts_check_inconclusive");
+    };
     let contact: ContactReference = serde_json::from_slice(&body)?;
     Ok(if contact.id == reference {
         "contacts_read_succeeded"
     } else {
         "contacts_check_inconclusive"
     })
+}
+
+async fn contact(
+    client: &reqwest::Client,
+    token: &Secret,
+    reference: &str,
+    property: &str,
+) -> Result<reqwest::Response> {
+    validate_reference(reference)?;
+    let mut url = Url::parse(ORIGIN)?;
+    url.path_segments_mut()
+        .expect("fixed HTTPS origin")
+        .extend(["crm", "objects", "2026-03", "contacts", reference]);
+    url.query_pairs_mut().append_pair("properties", property);
+    Ok(client
+        .get(url)
+        .timeout(Duration::from_secs(10))
+        .header(
+            reqwest::header::AUTHORIZATION,
+            super::web::bearer_value(token)?,
+        )
+        .send()
+        .await?)
+}
+
+async fn bounded_body(mut response: reqwest::Response) -> Result<Zeroizing<Vec<u8>>> {
+    let mut body = Zeroizing::new(Vec::new());
+    while let Some(chunk) = response.chunk().await? {
+        if body.len() + chunk.len() > MAX_BODY {
+            anyhow::bail!("response exceeds size limit");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+pub async fn capture_phones(token: &Secret, references: &[&str]) -> Result<Vec<CapturedPhone>> {
+    let client = super::web::client(None)
+        .and_then(|builder| Ok(builder.build()?))
+        .map_err(|_| anyhow::anyhow!("could not initialize the HubSpot connector"))?;
+    tokio::time::timeout(
+        Duration::from_secs(60),
+        capture_with_client(&client, token, references),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("HubSpot capture exceeded its time limit"))?
+}
+
+async fn capture_with_client(
+    client: &reqwest::Client,
+    token: &Secret,
+    references: &[&str],
+) -> Result<Vec<CapturedPhone>> {
+    ensure!(
+        (1..=MAX_CAPTURE_CONTACTS).contains(&references.len())
+            && references
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                == references.len(),
+        "select one to four distinct contacts"
+    );
+    for reference in references {
+        validate_reference(reference)?;
+    }
+    let mut phones = Vec::with_capacity(references.len());
+    for reference in references {
+        let response = contact(client, token, reference, "phone")
+            .await
+            .map_err(|_| anyhow::anyhow!("HubSpot contact read unavailable"))?;
+        ensure!(
+            response.status() == StatusCode::OK,
+            "HubSpot contact read failed"
+        );
+        let body = bounded_body(response).await.map_err(|_| {
+            anyhow::anyhow!("HubSpot contact response exceeded bounds or could not be read")
+        })?;
+        let captured: CapturedContact = serde_json::from_slice(&body).map_err(|_| {
+            anyhow::anyhow!("HubSpot contact response did not match the capture schema")
+        })?;
+        ensure!(
+            Zeroizing::new(captured.id).as_str() == *reference,
+            "HubSpot contact response did not match the requested record"
+        );
+        phones.push(captured.properties.phone);
+    }
+    Ok(phones)
+}
+
+#[derive(Deserialize)]
+struct CapturedContact {
+    id: String,
+    properties: CapturedProperties,
+}
+
+#[derive(Deserialize)]
+struct CapturedProperties {
+    #[serde(default = "missing", deserialize_with = "phone_state")]
+    phone: CapturedPhone,
+}
+
+fn missing() -> CapturedPhone {
+    CapturedPhone::Missing
+}
+
+fn phone_state<'de, D: serde::Deserializer<'de>>(value: D) -> Result<CapturedPhone, D::Error> {
+    use serde::de::Error;
+    let phone = Option::<String>::deserialize(value)?.map(Secret::new);
+    match phone {
+        None => Ok(CapturedPhone::Null),
+        Some(value) if value.read().is_empty() => Ok(CapturedPhone::Empty),
+        Some(value) if value.read().len() <= 256 => Ok(CapturedPhone::Value(value)),
+        Some(_) => Err(D::Error::custom("phone exceeds size limit")),
+    }
 }
 
 #[cfg(test)]
@@ -110,7 +209,7 @@ mod tests {
             .build()
             .unwrap();
         let server = tokio::spawn(async move {
-            for (status, headers, body) in [
+            let checks = [
                 (
                     "200 OK",
                     "",
@@ -125,7 +224,15 @@ mod tests {
                     String::new(),
                 ),
                 ("200 OK", "", "x".repeat(MAX_BODY + 1)),
-            ] {
+            ]
+            .into_iter()
+            .map(|(status, headers, body)| ("12345", "hs_object_id", status, headers, body));
+            let captures = [
+                ("12345", "phone", "200 OK", "", r#"{"id":"12345","properties":{"phone":"synthetic-contact-phone","notes":"ignored-provider-free-text"}}"#.into()),
+                ("12346", "phone", "200 OK", "", r#"{"id":"12346","properties":{"phone":null}}"#.into()),
+                ("12347", "phone", "200 OK", "", r#"{"id":"12347","properties":{"phone":167}}"#.into()),
+            ];
+            for (reference, property, status, headers, body) in checks.chain(captures) {
                 let (stream, _) = listener.accept().await.unwrap();
                 let mut peer = acceptor.accept(stream).await.unwrap();
                 let mut request = Vec::new();
@@ -134,9 +241,9 @@ mod tests {
                     assert!(request.len() < 4096);
                 }
                 let text = std::str::from_utf8(&request).unwrap();
-                assert!(text.starts_with(
-                    "GET /crm/objects/2026-03/contacts/12345?properties=hs_object_id HTTP/1.1\r\n"
-                ));
+                assert!(text.starts_with(&format!(
+                    "GET /crm/objects/2026-03/contacts/{reference}?properties={property} HTTP/1.1\r\n"
+                )));
                 assert!(
                     text.lines()
                         .any(|line| line == "authorization: Bearer synthetic-fixture-token")
@@ -164,6 +271,28 @@ mod tests {
             );
         }
         assert!(validate_reference("12345/other").is_err());
+        assert!(
+            capture_with_client(&client, &token, &["12345"; 5])
+                .await
+                .is_err()
+        );
+        assert!(
+            capture_with_client(&client, &token, &["12345", "12345"])
+                .await
+                .is_err()
+        );
+        let phones = capture_with_client(&client, &token, &["12345", "12346"])
+            .await
+            .unwrap();
+        assert!(
+            matches!(&phones[0], CapturedPhone::Value(value) if value.read() == "synthetic-contact-phone")
+        );
+        assert!(matches!(&phones[1], CapturedPhone::Null));
+        assert!(
+            capture_with_client(&client, &token, &["12347"])
+                .await
+                .is_err()
+        );
         server.await.unwrap();
     }
 }

@@ -46,6 +46,19 @@ impl Console {
         )))
     }
 
+    pub fn show_case(&mut self, documents: [(&str, &[u8]); 4]) -> Result<()> {
+        writeln!(
+            self.0.get_mut(),
+            "Preview of the transformed case. Shared values and identities remain visible as relationships."
+        )?;
+        for (name, bytes) in documents {
+            writeln!(self.0.get_mut(), "\n{name}")?;
+            self.0.get_mut().write_all(bytes)?;
+        }
+        self.0.get_mut().flush()?;
+        Ok(())
+    }
+
     pub fn ask(&mut self, label: &str) -> Result<String> {
         write!(self.0.get_mut(), "{label}: ")?;
         self.0.get_mut().flush()?;

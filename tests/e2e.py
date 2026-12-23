@@ -286,6 +286,13 @@ def run_suite(binary, pg_enabled, isolated):
                     hidden("HubSpot contacts token", HUBSPOT_TOKEN)], "added")
                 owner(["check", "hubspot"], [hidden("Known HubSpot contact ID (hidden)", HUBSPOT_REFERENCE),
                     visible("Allow one read of this HubSpot contact? [y/N]", "n")], "cli_error")
+                owner(["capture", "hubspot", "contacts", "--case", "crm-sync"], [
+                    hidden("One to four distinct HubSpot contact IDs, separated by spaces (hidden)", HUBSPOT_REFERENCE),
+                    visible("Expect one row per account and contact after each of two syncs? [y/N]", "y"),
+                    visible("Sync where the contact was missing (1 or 2)", 1),
+                    visible("Failure report (exact or count)", "count"),
+                    visible("Number of missing records", 1),
+                    visible("Read 1 HubSpot contacts, keeping only phone equality? [y/N]", "n")], "cli_error")
                 owner(["add", "github"], http_setup(origin, ca, ["/user", "/redirect"], "bearer") + [hidden("Bearer token", TOKEN)], "added")
                 owner(["add", "api"], http_setup(origin, ca, ["/api-key"], "api-key", "y") + [
                     visible("API-key header (x-api-key, api-key, private-token)", "x-api-key"), hidden("API key", API_KEY)], "added")
