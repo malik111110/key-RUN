@@ -28,7 +28,7 @@ python3 tests/spring_boot_replay.py \
 
 The protocol is JSON over standard input and output. The input has the approved `fixtures.json` pages and a `repeat` count from `expect.json`. The adapter applies those pages in order on every sync. Its output has one ordered `identitiesAfterEachSync` array, with one list of stored `{account, contact}` objects per sync. The test compares exact identity lists, including duplicates. A startup or build failure fails the comparison.
 
-The example uses local dependencies prepared ahead of time. The standalone comparison exercises the sample importer. An enforced offline runner and independent verification are subsequent tasks.
+The example uses local dependencies prepared ahead of time. The standalone comparison exercises the sample importer. The sections below show how to run the same case through Keyrun with Linux isolation and a trusted reference.
 
 ## Enforce offline execution on Linux
 
