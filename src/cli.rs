@@ -124,6 +124,14 @@ enum Command {
     },
     /// Validate and summarize an offline regression case directory
     Inspect { directory: PathBuf },
+    /// Replay a local case in the Linux sandbox
+    Test {
+        directory: PathBuf,
+        #[arg(long)]
+        adapter: PathBuf,
+        #[arg(long)]
+        java_home: PathBuf,
+    },
     /// Print shell completions
     Completions { shell: clap_complete::Shell },
     #[command(name = "__broker", hide = true)]
@@ -170,6 +178,16 @@ impl Cli {
     }
 
     pub async fn dispatch(self) -> Result<Option<Reply>> {
+        if let Command::Test {
+            directory,
+            adapter,
+            java_home,
+        } = &self.command
+        {
+            return cases::run_replay(directory, adapter, java_home)
+                .await
+                .map(Some);
+        }
         if let Command::Completions { shell } = self.command {
             clap_complete::generate(
                 shell,
@@ -216,7 +234,10 @@ impl Cli {
                 broker::serve(store).await?;
                 return Ok(None);
             }
-            Command::Completions { .. } | Command::Demo { .. } | Command::Inspect { .. } => {
+            Command::Completions { .. }
+            | Command::Demo { .. }
+            | Command::Inspect { .. }
+            | Command::Test { .. } => {
                 unreachable!()
             }
             Command::Init => {

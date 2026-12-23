@@ -1,5 +1,7 @@
 mod demo;
 mod reader;
+mod replay;
+pub use replay::run as run_replay;
 
 pub use demo::run_demo;
 
@@ -85,26 +87,26 @@ impl Identity {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Fixtures {
     pages: Vec<Page>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Page {
     contacts: Vec<Contact>,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Contact {
     identity: Identity,
     phone: Phone,
 }
 
-#[derive(Clone, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 enum Phone {
     Missing {},
@@ -135,12 +137,7 @@ struct Case {
 }
 
 pub fn inspect(path: &Path) -> Result<Reply> {
-    let directory = reader::directory(path)?;
-    let manifest = reader::read(&directory, "case.json", JSON_LIMIT)?;
-    let fixtures = reader::read(&directory, "fixtures.json", JSON_LIMIT)?;
-    let expect = reader::read(&directory, "expect.json", JSON_LIMIT)?;
-    reader::read(&directory, "README.md", README_LIMIT)?;
-    let case = Case::parse(&manifest, &fixtures, &expect)?;
+    let case = Case::load(path)?;
     Ok(Reply::data(
         "case_validated",
         json!({
@@ -158,6 +155,15 @@ pub fn inspect(path: &Path) -> Result<Reply> {
 }
 
 impl Case {
+    fn load(path: &Path) -> Result<Self> {
+        let directory = reader::directory(path)?;
+        let manifest = reader::read(&directory, "case.json", JSON_LIMIT)?;
+        let fixtures = reader::read(&directory, "fixtures.json", JSON_LIMIT)?;
+        let expect = reader::read(&directory, "expect.json", JSON_LIMIT)?;
+        reader::read(&directory, "README.md", README_LIMIT)?;
+        Self::parse(&manifest, &fixtures, &expect)
+    }
+
     fn parse(manifest: &[u8], fixtures: &[u8], expect: &[u8]) -> Result<Self> {
         let manifest: Manifest = parse(manifest, "case.json")?;
         ensure!(
