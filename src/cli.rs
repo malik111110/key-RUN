@@ -132,6 +132,18 @@ enum Command {
         #[arg(long)]
         java_home: PathBuf,
     },
+    /// Independently verify a pinned baseline and candidate in the Linux sandbox
+    Verify {
+        directory: PathBuf,
+        #[arg(long)]
+        reference: PathBuf,
+        #[arg(long)]
+        baseline: PathBuf,
+        #[arg(long)]
+        candidate: PathBuf,
+        #[arg(long)]
+        java_home: PathBuf,
+    },
     /// Print shell completions
     Completions { shell: clap_complete::Shell },
     #[command(name = "__broker", hide = true)]
@@ -188,6 +200,18 @@ impl Cli {
                 .await
                 .map(Some);
         }
+        if let Command::Verify {
+            directory,
+            reference,
+            baseline,
+            candidate,
+            java_home,
+        } = &self.command
+        {
+            return cases::verify_replay(directory, reference, baseline, candidate, java_home)
+                .await
+                .map(Some);
+        }
         if let Command::Completions { shell } = self.command {
             clap_complete::generate(
                 shell,
@@ -237,7 +261,8 @@ impl Cli {
             Command::Completions { .. }
             | Command::Demo { .. }
             | Command::Inspect { .. }
-            | Command::Test { .. } => {
+            | Command::Test { .. }
+            | Command::Verify { .. } => {
                 unreachable!()
             }
             Command::Init => {
