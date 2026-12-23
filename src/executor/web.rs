@@ -1,4 +1,4 @@
-use crate::model::{HttpAuth, Login, Method, path_is_valid};
+use crate::model::{HttpAuth, Login, Method, Secret, path_is_valid};
 use crate::protocol::Reply;
 use anyhow::{Context, Result, ensure};
 use reqwest::cookie::{CookieStore, Jar};
@@ -8,7 +8,7 @@ use std::{sync::Arc, time::Duration};
 use url::Url;
 use zeroize::Zeroizing;
 
-fn client(ca: Option<&str>) -> Result<ClientBuilder> {
+pub(super) fn client(ca: Option<&str>) -> Result<ClientBuilder> {
     Ok(Client::builder()
         .use_preconfigured_tls(super::tls_config(ca)?)
         .https_only(true)
@@ -23,6 +23,13 @@ fn url(origin: &str, path: &str) -> Result<Url> {
     Ok(Url::parse(&format!("{origin}{path}"))?)
 }
 
+pub(super) fn bearer_value(token: &Secret) -> Result<HeaderValue> {
+    let value = Zeroizing::new(format!("Bearer {}", token.read()));
+    let mut value = HeaderValue::from_str(&value)?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
 pub async fn request(
     origin: &str,
     ca: Option<&str>,
@@ -33,12 +40,7 @@ pub async fn request(
     let client = client(ca)?.build()?;
     let request = client.request(method.as_str().parse()?, url(origin, path)?);
     let request = match auth {
-        HttpAuth::Bearer { token } => {
-            let value = Zeroizing::new(format!("Bearer {}", token.read()));
-            let mut value = HeaderValue::from_str(&value)?;
-            value.set_sensitive(true);
-            request.header(AUTHORIZATION, value)
-        }
+        HttpAuth::Bearer { token } => request.header(AUTHORIZATION, bearer_value(token)?),
         HttpAuth::ApiKey { header, token } => {
             ensure!(
                 matches!(header.as_str(), "x-api-key" | "api-key" | "private-token"),

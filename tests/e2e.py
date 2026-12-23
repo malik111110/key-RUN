@@ -33,7 +33,9 @@ PASSWORD = "synthetic-user-password"
 USER = "synthetic-app-user"
 DB_PASSWORD = "synthetic-pg-password"
 COOKIE = "synthetic-browser-session"
-SENSITIVE = (MASTER, TOKEN, ROTATED, API_KEY, USER, PASSWORD, DB_PASSWORD, COOKIE)
+HUBSPOT_TOKEN = "synthetic-owner-only-hubspot-token"
+HUBSPOT_REFERENCE = "9200456629102"
+SENSITIVE = (MASTER, TOKEN, ROTATED, API_KEY, USER, PASSWORD, DB_PASSWORD, COOKIE, HUBSPOT_TOKEN, HUBSPOT_REFERENCE)
 
 
 def no_secrets(data):
@@ -234,7 +236,7 @@ def postgres(root, cert, key, enabled):
 
 
 def http_setup(origin, ca, routes, auth, approval="n"):
-    return [visible("Credential type (http, ssh, db, browser)", "http"),
+    return [visible("Credential type (http, ssh, db, browser, hubspot)", "http"),
             visible("Require owner approval for every operation? [y/N]", approval),
             visible("HTTPS origin (example https://api.github.com)", origin),
             visible("Private CA certificate PEM file (blank for built-in public roots)", ca),
@@ -280,13 +282,17 @@ def run_suite(binary, pg_enabled, isolated):
             try:
                 call("status", expected="uninitialized")
                 owner(["init"], [hidden("New master password", MASTER), hidden("Confirm master password", MASTER)], "initialized", authenticate=False)
+                owner(["add", "hubspot"], [visible("Credential type (http, ssh, db, browser, hubspot)", "hubspot"),
+                    hidden("HubSpot contacts token", HUBSPOT_TOKEN)], "added")
+                owner(["check", "hubspot"], [hidden("Known HubSpot contact ID (hidden)", HUBSPOT_REFERENCE),
+                    visible("Allow one read of this HubSpot contact? [y/N]", "n")], "cli_error")
                 owner(["add", "github"], http_setup(origin, ca, ["/user", "/redirect"], "bearer") + [hidden("Bearer token", TOKEN)], "added")
                 owner(["add", "api"], http_setup(origin, ca, ["/api-key"], "api-key", "y") + [
                     visible("API-key header (x-api-key, api-key, private-token)", "x-api-key"), hidden("API key", API_KEY)], "added")
                 owner(["add", "basic"], http_setup(origin, ca, ["/basic"], "basic") + [
                     hidden("Username (hidden)", USER), hidden("Password (hidden)", PASSWORD)], "added")
                 owner(["add", "untrusted"], http_setup(origin, "", ["/user"], "bearer") + [hidden("Bearer token", TOKEN)], "added")
-                owner(["add", "staging"], [visible("Credential type (http, ssh, db, browser)", "browser"),
+                owner(["add", "staging"], [visible("Credential type (http, ssh, db, browser, hubspot)", "browser"),
                     visible("Require owner approval for every operation? [y/N]", "n"),
                     visible("HTTPS origin (example https://api.github.com)", origin),
                     visible("Private CA certificate PEM file (blank for built-in public roots)", ca),
@@ -298,7 +304,7 @@ def run_suite(binary, pg_enabled, isolated):
                 owner(["shortcut", "add", "deployment-check"], [visible("Credential alias", "api"), visible("Allowed route number", 1)], "shortcut_added")
                 if pg:
                     port, psql = pg
-                    owner(["add", "production-db"], [visible("Credential type (http, ssh, db, browser)", "db"),
+                    owner(["add", "production-db"], [visible("Credential type (http, ssh, db, browser, hubspot)", "db"),
                         visible("Require owner approval for every operation? [y/N]", "n"),
                         visible("Server hostname or IP address", "localhost"), visible("Port [5432]", port),
                         visible("PostgreSQL database name", "postgres"),
@@ -313,7 +319,8 @@ def run_suite(binary, pg_enabled, isolated):
                 owner(["isolate", "--agent-uid", str(uid), "--socket-dir", str(sock.parent)], [], "isolation_enabled")
                 owner(["unlock"], [], "unlocked")
                 assert call("status", expected="unlocked")["data"]["isolated_access"]
-                assert len(call("list", expected="listed")["data"]["credentials"]) == (6 if pg else 5)
+                assert len(call("list", expected="listed")["data"]["credentials"]) == (7 if pg else 6)
+                call("request", "hubspot", "GET", "/user", expected="permission_denied")
                 call("request", "github", "GET", "/user", expected="completed")
                 call("request", "github", "POST", "/user", expected="permission_denied")
                 call("request", "github", "GET", "/user?foo=bar", expected="permission_denied")

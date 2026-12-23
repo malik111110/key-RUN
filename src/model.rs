@@ -105,6 +105,9 @@ pub struct Credential {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Provider {
+    Hubspot {
+        token: Secret,
+    },
     Http {
         origin: String,
         ca: Option<String>,
@@ -143,6 +146,7 @@ pub enum Provider {
 impl Provider {
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::Hubspot { .. } => "hubspot",
             Self::Http { .. } => "http",
             Self::Ssh { .. } => "ssh",
             Self::Db { .. } => "db",
