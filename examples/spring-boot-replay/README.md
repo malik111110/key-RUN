@@ -55,3 +55,13 @@ python3 examples/spring-boot-replay/reference.py examples/crm-sync /path/to/keyr
 ```
 
 A verified result requires the baseline to execute and produce the expected failure signature and the candidate to pass the same case. The executable, both JARs, and all four case files must match the trusted reference. This checks the approved sample's reported behavior. The runner assumes a trusted build, adapter protocol implementation, reference manifest, operating system, and runtime. Review candidate source independently before drawing conclusions beyond this case.
+
+## Offline reproduction acceptance checks
+
+Run both the pinned replay comparison and the generated project holdouts before treating the sample regression as complete. After Maven dependencies are prepared, the holdouts run offline through the Spring JDBC importer and inspect its disposable database.
+
+```sh
+mvn -o -f examples/spring-boot-replay/pom.xml test
+```
+
+The first holdout repeats a sync with the same external contact ID in two accounts. The second changes a phone between syncs, checks that the original identity set is stable, and reads the updated phone back from the store. These inputs are generated and separate from any captured case.
