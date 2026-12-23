@@ -1,12 +1,18 @@
 mod demo;
+mod reader;
 
 pub use demo::run_demo;
 
+use crate::protocol::Reply;
 use anyhow::{Result, anyhow, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 const VERSION: u16 = 1;
+const JSON_LIMIT: u64 = 32 * 1024;
+const README_LIMIT: u64 = 8 * 1024;
 const MAX_CONTACTS: usize = 32;
 const MAX_PAGES: usize = 8;
 const MAX_SYNCS: usize = 5;
@@ -126,6 +132,29 @@ struct Case {
     manifest: Manifest,
     fixtures: Fixtures,
     expect: Expectations,
+}
+
+pub fn inspect(path: &Path) -> Result<Reply> {
+    let directory = reader::directory(path)?;
+    let manifest = reader::read(&directory, "case.json", JSON_LIMIT)?;
+    let fixtures = reader::read(&directory, "fixtures.json", JSON_LIMIT)?;
+    let expect = reader::read(&directory, "expect.json", JSON_LIMIT)?;
+    reader::read(&directory, "README.md", README_LIMIT)?;
+    let case = Case::parse(&manifest, &fixtures, &expect)?;
+    Ok(Reply::data(
+        "case_validated",
+        json!({
+            "case": case.manifest.case,
+            "version": case.manifest.version,
+            "source": case.manifest.source,
+            "pages": case.fixtures.pages.len(),
+            "relationships": case.manifest.required,
+            "provenance": case.manifest.provenance,
+            "expectedIdentitiesAfterEachSync": case.expect.identities_after_each_sync,
+            "failureSignature": case.expect.failure_signature,
+            "repeat": case.expect.repeat,
+        }),
+    ))
 }
 
 impl Case {

@@ -122,6 +122,8 @@ enum Command {
         #[arg(value_enum)]
         scenario: DemoKind,
     },
+    /// Validate and summarize an offline regression case directory
+    Inspect { directory: PathBuf },
     /// Print shell completions
     Completions { shell: clap_complete::Shell },
     #[command(name = "__broker", hide = true)]
@@ -156,6 +158,9 @@ impl Cli {
             Command::Demo {
                 scenario: DemoKind::CrmSync,
             } => Some(cases::run_demo(self.json)),
+            Command::Inspect { directory } => {
+                Some(cases::inspect(directory).and_then(|reply| print(&reply, self.json)))
+            }
             _ => None,
         }
     }
@@ -211,7 +216,7 @@ impl Cli {
                 broker::serve(store).await?;
                 return Ok(None);
             }
-            Command::Completions { .. } | Command::Demo { .. } => {
+            Command::Completions { .. } | Command::Demo { .. } | Command::Inspect { .. } => {
                 unreachable!()
             }
             Command::Init => {
@@ -538,6 +543,7 @@ pub fn print(reply: &Reply, json_output: bool) -> Result<()> {
         writeln!(out)?;
     } else {
         let message = match reply.code.as_str() {
+            "case_validated" => "Case validated. Replay evidence is separate.".into(),
             "permission_denied" => "Operation denied by policy".into(),
             "approval_required" => "Owner approval required".into(),
             "operation_failed" => "Authorized operation failed".into(),
