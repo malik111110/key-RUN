@@ -29,6 +29,7 @@ class Case:
     source: str
     package: str
     baseline_signature: str
+    requirements: str | None = None
 
 
 CASES = {
@@ -41,6 +42,16 @@ CASES = {
         package="click",
         baseline_signature="default-export-format-missing",
     ),
+    "requests-json-recovery": Case(
+        name="requests-json-recovery",
+        upstream="psf/requests",
+        baseline="8bce583b9547c7b82d44c8e97f37cf9a16cbe758",
+        candidate="2d5517682b3b38547634d153cea43d48fbc8cdb5",
+        source=".",
+        package="requests",
+        baseline_signature="malformed-json-escaped-recovery",
+        requirements="requests-requirements.txt",
+    ),
 }
 
 # Use the archived source before any dependency directory. Ignore host site
@@ -51,8 +62,9 @@ from pathlib import Path
 import runpy
 import sys
 
-test, source, package = sys.argv[1:]
+test, source, package, *dependencies = sys.argv[1:]
 sys.path.insert(0, source)
+sys.path.extend(dependencies)
 spec = find_spec(package)
 if spec is None or not Path(spec.origin).is_relative_to(source):
     raise RuntimeError(f"Expected {package} to resolve within the archived source")
@@ -71,10 +83,26 @@ def prepare(case, cache):
         f"+{case.candidate}:refs/heads/candidate",
     ]
     subprocess.run(fetch, check=True, timeout=120)
+    if case.requirements:
+        subprocess.run(
+            [
+                sys.executable, "-m", "pip", "--isolated", "--disable-pip-version-check",
+                "install", "--no-input", "--no-compile", "--only-binary=:all:", "--no-deps",
+                "--require-hashes", "--upgrade", "--target", cache / f"{case.name}-deps",
+                "--requirement", SUITE / case.requirements,
+            ],
+            check=True, timeout=120, stdout=sys.stderr,
+        )
     print(f"Prepared {case.name}", file=sys.stderr)
 
 
 def run_revision(case, revision, repo, stage):
+    dependencies = []
+    if case.requirements:
+        directory = repo.with_name(f"{case.name}-deps")
+        if not directory.is_dir():
+            raise RuntimeError(f"Missing benchmark dependencies at {directory}. Run prepare.")
+        dependencies.append(directory)
     env = {
         "HOME": str(stage),
         "PATH": os.defpath,
@@ -96,7 +124,7 @@ def run_revision(case, revision, repo, stage):
     result = subprocess.run(
         [
             sys.executable, "-I", "-S", "-B", "-c", WORKER,
-            SUITE / f"{case.name}.py", tree / case.source, case.package,
+            SUITE / f"{case.name}.py", tree / case.source, case.package, *dependencies,
         ],
         cwd=stage, env=env, capture_output=True, text=True, timeout=15,
     )
