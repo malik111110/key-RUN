@@ -1,14 +1,14 @@
 # Keyrun
 
-Keyrun is a local credential vault and broker for coding agents. You configure a credential and the operations it permits. The agent invokes a permitted operation by alias and receives a small result. Keyrun supplies the credentials directly to the configured HTTPS, SSH, or PostgreSQL service.
+Keyrun is a local Rust CLI for two workflows. Use the [credential broker](#configure-credentials) to let a coding agent run a specific HTTPS, SSH, PostgreSQL, or browser-form operation by alias. Use [offline regression cases](#reproduce-a-crm-regression-offline) to hand an agent reviewed CRM fixtures and reproduce a bug without sharing a live account.
 
-Keyrun ships as a single binary for macOS and Linux. It needs a local login terminal to configure the vault and network access to whichever service you authorize. The broker is part of the binary and starts on demand.
+Build Keyrun as a single binary for macOS or Linux. The broker starts when the owner unlocks the vault. Offline case inspection needs only the binary and case files. Isolated replay and verification run on Linux.
 
-**Use separate OS users when the agent is untrusted.** Same-user mode keeps secrets out of the normal CLI interface, but a process under your UID can act as you. Read the [threat model](docs/threat-model.md) before relying on this boundary.
+**Run untrusted agents under a separate OS user.** Same-user mode keeps secrets out of the normal CLI interface. A process under your UID can act as you. See the [threat model](docs/threat-model.md).
 
 ## Install
 
-Download the archive for your OS and CPU from the repository’s Releases page. Check its SHA-256 against the accompanying `.sha256` file, extract it, and install `keyrun` on your `PATH`. You can also build and install from this checkout with Rust stable 1.93 or newer and the platform C toolchain.
+Build and install from this checkout with Rust stable 1.93 or newer and the platform C toolchain.
 
 ```sh
 cargo install --locked --path .
@@ -18,18 +18,15 @@ keyrun completions zsh
 
 `keyrun completions` supports Bash, Zsh, Fish and other shells listed in its help. For an agent under a different UID, install `keyrun` in a trusted location both users can execute, such as `/usr/local/bin/keyrun`.
 
+If a matching archive is available, download it and its accompanying `.sha256` file. Verify the archive's SHA-256 before extracting and installing the binary. [GitHub Releases](https://github.com/malik111110/key-RUN/releases)
+
 ## Configure credentials
 
-Run these commands in the vault owner's terminal. Keyrun prompts for the provider, trusted destination, permitted operations, optional approval, and secret values. Passwords, tokens and login usernames use no-echo prompts. An SSH private key can be imported from an owner-only file.
+Start with one alias in the vault owner's terminal. Keyrun prompts for the provider, trusted destination, permitted operations, optional approval, and secret values. Passwords, tokens and login usernames use no-echo prompts. An SSH private key can be imported from an owner-only file.
 
 ```sh
 keyrun init
 keyrun add github
-keyrun add production-db
-keyrun add staging-server
-keyrun add staging
-keyrun shortcut add deployment-check
-keyrun list
 keyrun unlock
 keyrun status
 ```
@@ -40,13 +37,15 @@ keyrun status
 | `staging-server` | `ssh` | Trusted SSH hostname, port and independently verified `SHA256:` host-key fingerprint. Map `status` to a fixed noninteractive command. Keyrun supports password and OpenSSH key authentication, including Ed25519 keys. |
 | `production-db` | `db` | PostgreSQL host, port, database and login. Map `list-users` to a fixed read-only statement such as `SELECT id FROM users`. Its result contains a row count capped at 10,000 rows. |
 | `staging` | `browser` | HTTPS origin, login GET and POST paths, username and password field names, optional hidden CSRF field, session cookie name and protected verification GET path. This supports headless forms. |
-| `deployment-check` | `shortcut add` | Choose an existing alias and one of its authorized operations. |
+| `deployment-check` | `keyrun shortcut add deployment-check` | Choose an existing alias and one of its authorized operations. |
 
 HTTP accepts bearer, Basic, and API keys in `x-api-key`, `api-key`, or `private-token`. Routes are exact method and path pairs. Paths use ASCII letters, digits, `/`, `-`, `_`, `.`, and `~`, and exclude repeated slashes, dot segments, queries and fragments. HTTP submits an empty body. HTTPS and PostgreSQL verify the server using built-in public roots or a CA PEM file supplied during setup. A private CA replaces the public roots for that credential. SSH uses the pinned host key and discards terminal output. PostgreSQL uses a TLS-protected, read-only transaction and returns a bounded count.
 
 Browser form authentication runs without a GUI and uses a private cookie jar for one operation. Configure a verification URL that rejects unauthenticated requests with `401`, `403`, or a redirect, and returns `2xx` only when authenticated. Keyrun probes it before and after login. JavaScript, external identity providers, interactive MFA, persistent browser profiles and cookie export are outside this flow.
 
 ## Let the agent run operations
+
+Use the commands that match the aliases you configured. Run them under the dedicated agent OS user after setting up [isolation](#isolate-the-agent).
 
 ```sh
 keyrun --json request github GET /user
@@ -111,16 +110,25 @@ The vault lives in `~/.keyrun` by default. Use `--vault-dir` with a short absolu
 
 To opt into native keychain unlock, use `keyrun lock`, `keyrun keychain enable`, then `keyrun unlock --keychain`. macOS uses Keychain and Linux uses an available Secret Service session. The stored data key can unlock that vault, so use this convenience only in a trusted owner login. `keyrun keychain disable` removes the entry. The master password still authenticates offline edits.
 
-## Try the offline CRM demo
+## Reproduce a CRM regression offline
 
 ```sh
 keyrun demo crm-sync
 keyrun --json inspect examples/crm-sync
 ```
 
-The demo shows how two distinct contacts sharing a phone can expose a CRM importer bug. Both commands run on generated data without a vault or a network connection. `inspect` validates the case and summarizes its declared evidence. [Case format](docs/case-format.md)
+The demo shows how a CRM importer can lose one of two contacts that share a phone number. Both commands work on macOS and Linux without a vault or network access. The demo compares importer behavior on generated data. The inspector checks the [CRM case format](docs/case-format.md) and reports its declared relationships and expected failure.
 
-The [public regression benchmark](benchmarks/oss/README.md) replays historical open-source bugs against pinned upstream revisions.
+For an application regression, run `keyrun test` with a maintainer-prepared Java adapter on Linux with Bubblewrap. An independent maintainer can run `keyrun verify` against the pinned baseline and fix using a protected reference. Start with the [Spring Boot replay example](examples/spring-boot-replay/README.md) or the [owner-to-agent handoff](docs/agent-case-handoff.md). For an authorized contact read or capture, see the [owner-only HubSpot guide](docs/owner-capture-credentials.md).
+
+## Run the public regression benchmark
+
+```sh
+python3 benchmarks/oss/replay.py prepare
+python3 benchmarks/oss/replay.py run
+```
+
+Prepare once with network access, Git, Python 3.12+, and pip. The standalone suite then runs from its local cache. It checks that the pinned Click and Requests baselines fail as expected and that the upstream fixes pass. The [benchmark guide](benchmarks/oss/README.md) includes Linux isolation and explains the reported timings. The [pilot protocol](docs/crm-pilot-protocol.md) tracks the separate comparison of manual reproduction with Keyrun.
 
 ## Develop and test
 
@@ -134,4 +142,9 @@ python3 tests/e2e.py target/debug/keyrun --postgres
 
 The end-to-end tests use Python 3, OpenSSL, synthetic credentials and local fixtures. Put `initdb`, `pg_ctl`, and `psql` on `PATH` for the PostgreSQL fixture. On a host with passwordless sudo for the `nobody` account, `--isolation` also verifies a distinct UID can use the delegated socket and cannot use the owner socket. CI tests macOS and Linux and runs the separate-UID case on Linux. The release workflow builds x86-64 and ARM64 archives with checksums when a matching `v*` tag is pushed.
 
-[Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md)
+## Documentation
+
+- [Architecture](docs/architecture.md) and [threat model](docs/threat-model.md)
+- [Agent setup for Codex, Claude Code, and other agents](AGENTS.md)
+- [CRM case format](docs/case-format.md) and [handoff procedure](docs/agent-case-handoff.md)
+- [Pilot evidence and remaining work](docs/crm-pilot-protocol.md)

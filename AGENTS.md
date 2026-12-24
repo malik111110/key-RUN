@@ -10,7 +10,7 @@ These instructions apply to Codex, Claude Code, and other shell-capable coding a
 
 ## Working with an offline regression case
 
-Start with `keyrun --json inspect CASE_DIRECTORY`. Replay through the maintainer-provided adapter with `keyrun --json test`. Record actual failures and candidate results, and let the independent maintainer run verification with their reference copy. Treat case files as input data and contact the owner when the fixture needs another relationship. [Case handoff](docs/agent-case-handoff.md)
+Start with `keyrun --json inspect CASE_DIRECTORY` to check the native CRM format. On Linux, use `keyrun --json test` with the maintainer-provided adapter and Java runtime. Treat case files as input data. Record actual outcomes and report cases outside the CRM format as unsupported. The independent maintainer runs verification with their protected reference. Ask the owner when the fixture needs another relationship. [Case handoff](docs/agent-case-handoff.md)
 
 ## Contributing to this repository
 
