@@ -26,3 +26,11 @@ An approval is a short-lived, one-use record bound to the initiating UID and the
 The browser executor implements a headless HTML form flow, optionally reading one hidden CSRF field from the configured login page. Cookies live in its private per-operation client. This supports conventional forms and protected verification endpoints. Interactive browser profiles, JavaScript, OAuth redirects, MFA and arbitrary browser automation are outside the MVP. Executors send credentials only to the configured service. HTTP redirects, proxy discovery and upstream output forwarding are disabled. The form executor can accept a POST redirect as a signal to probe the separately configured verification path, without consulting its `Location`.
 
 Vault structures, executor policy and IPC messages are independent of Unix socket setup and filesystem permission checks. A Windows port can provide ACL-protected storage and a named-pipe transport with SID authorization.
+
+## Offline case workflow
+
+The owner can start with a generated CRM case or use the [owner-only HubSpot connector](owner-capture-credentials.md) for a bounded contact read and optional capture. Connector access uses the locked vault in a one-shot owner process. Reviewing a transformed preview and approving a case release are separate from authorizing the read.
+
+`demo`, `inspect`, `test`, and `verify` operate without the vault or broker. The [CRM case format](case-format.md) carries synthetic contact identities and phone equality relationships. A case supplies data. The maintainer supplies the Java runtime and adapter JARs. On Linux, the replay runner uses Bubblewrap to give each adapter a restricted filesystem and private network namespace. It sends the fixture over standard input and accepts a bounded report of identities after each sync.
+
+The verifier uses a separate, trusted reference to check the case files, Keyrun executable and both adapter artifacts. It returns `verified_offline` when the pinned baseline reproduces the declared failure and the pinned candidate passes on the same case. The maintainer retains responsibility for reviewing the adapter source and building the pinned revisions. See the [handoff procedure](agent-case-handoff.md) and [threat model](threat-model.md#offline-case-boundary).

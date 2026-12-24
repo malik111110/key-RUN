@@ -13,7 +13,7 @@ The JSON files allow 32 KiB each and reject unknown fields, types, and case vers
 
 ## Identities, relationships, and source
 
-`version` is `1`. `case` is a lowercase identifier of up to 48 characters using letters, digits, and hyphens. `source.kind` is `synthetic` or `hubspot_contacts`. The latter declares a positive `connectorVersion` for a future capture producer. The inspector validates the declaration as data.
+`version` is `1`. `case` is a lowercase identifier of up to 48 characters using letters, digits, and hyphens. `source.kind` is `synthetic` or `hubspot_contacts`. A case from the [HubSpot capture flow](owner-capture-credentials.md) declares a positive `connectorVersion`. The inspector validates the declaration as data.
 
 `permittedFields` contains `account`, `contact`, and `phone` exactly once. Each identity is a pair of case-local integers between 1 and 999. The pair must be unique across the fixture. One to eight nonempty pages hold up to 32 contacts in replay order. Each contact has a `phone.state` of `missing`, `null`, `empty`, or `value`. A value carries an integer `suffix` from 0 to 99 that represents a fictional number in the form `+1 202-555-01NN`. Repeated nonempty values retain exact equality. The other three states remain distinct.
 
