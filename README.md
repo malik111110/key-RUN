@@ -6,6 +6,10 @@ Build Keyrun as a single binary for macOS or Linux. The broker starts when the o
 
 **Run untrusted agents under a separate OS user.** Same-user mode keeps secrets out of the normal CLI interface. A process under your UID can act as you. See the [threat model](docs/threat-model.md).
 
+[![Keyrun promo preview. Delegate the action. Keep the credential.](assets/media/keyrun-promo-poster.jpg)](https://github.com/malik111110/key-RUN/raw/refs/heads/main/assets/media/keyrun-promo.mp4)
+
+[Watch the 34-second promo (MP4)](https://github.com/malik111110/key-RUN/raw/refs/heads/main/assets/media/keyrun-promo.mp4) · [Brand assets](assets/brand/README.md)
+
 ## Install
 
 Build and install from this checkout with Rust stable 1.93 or newer and the platform C toolchain.
